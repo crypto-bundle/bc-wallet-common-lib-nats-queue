@@ -1,6 +1,6 @@
 # Change Log
 
-## [Unreleased]
+## [v0.2.0] - 27.12.2026
 ### Added
 * Logger helper service integration: local `loggerHelperService` interface in `pkg/nats` with `ErrorAttr` capability.
   All service-components store the helper and use it for structured error attributes in log records
