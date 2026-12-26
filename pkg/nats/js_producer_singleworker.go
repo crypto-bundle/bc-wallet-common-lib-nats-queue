@@ -44,6 +44,7 @@ type jsProducerSingleWorker struct {
 	e                errorFormatterService
 	jsCtx            nats.JetStreamContext
 	l                *slog.Logger
+	lh               loggerHelperService
 	natsProducerConn *nats.Conn
 	streamName       string
 	subjects         []string
@@ -104,14 +105,14 @@ func (sw *jsProducerSingleWorker) Run(_ context.Context) error {
 func (sw *jsProducerSingleWorker) Produce(ctx context.Context, msg *nats.Msg) {
 	err := sw.produce(ctx, msg)
 	if err != nil {
-		sw.l.Error("unable to produce nats message", err)
+		sw.l.Error("unable to produce nats message", sw.lh.ErrorAttr(err))
 	}
 }
 
 func (sw *jsProducerSingleWorker) ProduceSync(ctx context.Context, msg *nats.Msg) error {
 	err := sw.produce(ctx, msg)
 	if err != nil {
-		sw.l.Error("unable to produce nats message", err)
+		sw.l.Error("unable to produce nats message", sw.lh.ErrorAttr(err))
 
 		return err
 	}
@@ -126,7 +127,7 @@ func (sw *jsProducerSingleWorker) produce(_ context.Context, msg *nats.Msg) erro
 	}
 
 	if pubAck == nil {
-		sw.l.Error("received nil pubAck", ErrNilPubAck)
+		sw.l.Error("received nil pubAck", sw.lh.ErrorAttr(ErrNilPubAck))
 
 		return ErrNilPubAck
 	}
@@ -134,17 +135,21 @@ func (sw *jsProducerSingleWorker) produce(_ context.Context, msg *nats.Msg) erro
 	return nil
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewJsProducerSingleWorkerService(loggerFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	natsProducerConn *nats.Conn,
 	streamName string,
 	subjects []string,
+	loggerHelper loggerHelperService,
 ) *jsProducerSingleWorker {
 	workersPool := &jsProducerSingleWorker{
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeSingleWorkerName),
 		),
-		e: errFormatterSvc,
+		lh: loggerHelper,
+		e:  errFormatterSvc,
 
 		streamName:       streamName,
 		subjects:         subjects,

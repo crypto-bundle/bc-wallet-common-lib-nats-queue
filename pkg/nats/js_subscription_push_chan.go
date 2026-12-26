@@ -44,6 +44,7 @@ type jsPushSubscription struct {
 	e                      errorFormatterService
 	jsNatsCtx              nats.JetStreamContext
 	l                      *slog.Logger
+	lh                     loggerHelperService
 	natsSubs               *nats.Subscription
 	natsConn               *nats.Conn
 	msgChannel             chan *nats.Msg
@@ -141,7 +142,7 @@ func (s *jsPushSubscription) tryResubscribe() error {
 	for i := range s.autoReSubscribeCount {
 		subs, subsErr := s.jsNatsCtx.ChanSubscribe(s.subjectName, s.msgChannel, s.subscribeNatsOptions...)
 		if subsErr != nil {
-			s.l.Error("unable to re-subscribe", subsErr,
+			s.l.Error("unable to re-subscribe", s.lh.ErrorAttr(subsErr),
 				slog.Int(ResubscribeTag, i))
 
 			time.Sleep(s.autoReSubscribeTimeout)
@@ -171,6 +172,7 @@ func newJsPushSubscriptionService(loggerFactorySvc loggerService,
 
 	consumerCfg consumerConfig,
 	msgChannel chan *nats.Msg,
+	loggerHelper loggerHelperService,
 ) *jsPushSubscription {
 	subOptions := []nats.SubOpt{
 		nats.AckWait(consumerCfg.GetAckWaitTiming()),
@@ -191,7 +193,8 @@ func newJsPushSubscriptionService(loggerFactorySvc loggerService,
 			slog.String(natsSubscriptionType, SubscriptionTypePushName),
 			slog.String(natsSubscriptionHandlerType, SubscriptionHandlerTypeChannelName),
 		),
-		e: errFormatterSvc,
+		lh: loggerHelper,
+		e:  errFormatterSvc,
 
 		natsConn:  natsConn,
 		natsSubs:  nil, // it will be set @ run stage

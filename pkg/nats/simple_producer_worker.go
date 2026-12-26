@@ -41,8 +41,9 @@ import (
 
 // producerWorkerWrapper ...
 type producerWorkerWrapper struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	natsProducerConn *nats.Conn
 	msgChannel       <-chan *nats.Msg
@@ -57,7 +58,7 @@ func (ww *producerWorkerWrapper) Run(ctx context.Context) {
 		case v := <-ww.msgChannel:
 			err := ww.publishMsg(v)
 			if err != nil {
-				ww.l.Error("send message to broker service failed", err)
+				ww.l.Error("send message to broker service failed", ww.lh.ErrorAttr(err))
 			}
 
 		case <-ctx.Done():
@@ -103,11 +104,13 @@ func newProducerWorker(loggerFactorySvc loggerService,
 	msgChannel chan *nats.Msg,
 	subject string,
 	natsProducerConn *nats.Conn,
+	loggerHelper loggerHelperService,
 ) *producerWorkerWrapper {
 	return &producerWorkerWrapper{
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 		),
+		lh:               loggerHelper,
 		e:                errFormatterSvc,
 		msgChannel:       msgChannel,
 		subject:          subject,

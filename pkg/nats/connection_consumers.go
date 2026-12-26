@@ -40,7 +40,7 @@ func (c *Connection) NewJsConsumerPushQueueGroupSingeWorker(
 	defer c.mu.Unlock()
 
 	worker := NewJsConsumerPushQueueGroupSingeWorker(c.logFactory, c.e, c.originConn,
-		consumerCfg, handler)
+		consumerCfg, handler, c.lh)
 
 	c.consumers = append(c.consumers, worker)
 	c.consumerCounter++
@@ -55,7 +55,7 @@ func (c *Connection) NewJsPullTypeConsumerWorkersPool(consumerCfg consumerConfig
 	defer c.mu.Unlock()
 
 	workersPool := NewJsPullTypeConsumerWorkersPool(c.logFactory, c.e, c.originConn,
-		consumerCfg, handler)
+		consumerCfg, handler, c.lh)
 
 	c.consumers = append(c.consumers, workersPool)
 	c.consumerCounter++
@@ -70,7 +70,7 @@ func (c *Connection) NewJsPullTypeConsumerSingleWorker(consumerCfg consumerConfi
 	defer c.mu.Unlock()
 
 	jsConsumer := NewJsPullTypeHandlerConsumer(c.logFactory, c.e, c.originConn,
-		consumerCfg, handler)
+		consumerCfg, handler, c.lh)
 
 	c.consumers = append(c.consumers, jsConsumer)
 	c.consumerCounter++
@@ -85,7 +85,7 @@ func (c *Connection) NewJsPushTypeChannelConsumerGroupWorkersPool(consumerConfig
 	defer c.mu.Unlock()
 
 	jsConsumer := NewJsPushTypeChannelGroupConsumerWorkersPool(c.logFactory, c.e, c.originConn,
-		consumerConfig, handler)
+		consumerConfig, handler, c.lh)
 
 	c.consumers = append(c.consumers, jsConsumer)
 	c.consumerCounter++
@@ -100,7 +100,7 @@ func (c *Connection) NewJsPushTypeChannelConsumerWorkersPool(consumerConfig cons
 	defer c.mu.Unlock()
 
 	jsConsumer := NewJsPushTypeChannelConsumerWorkersPool(c.logFactory, c.e, c.originConn,
-		consumerConfig, handler)
+		consumerConfig, handler, c.lh)
 
 	c.consumers = append(c.consumers, jsConsumer)
 	c.consumerCounter++
@@ -114,7 +114,8 @@ func (c *Connection) NewSimpleConsumerWorkersPool(consumerCfg consumerConfigQueu
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	simpleConsumer := NewSimpleConsumerWorkersPool(c.logFactory, c.e, c.originConn, consumerCfg, handler)
+	simpleConsumer := NewSimpleConsumerWorkersPool(c.logFactory, c.e, c.originConn, consumerCfg, handler,
+		c.lh)
 
 	c.consumers = append(c.consumers, simpleConsumer)
 	c.consumerCounter++
@@ -128,7 +129,8 @@ func (c *Connection) NewSimpleConsumerSingleWorker(consumerCfg consumerConfigQue
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	simpleConsumer := NewSimpleConsumerSingeWorker(c.logFactory, c.e, c.originConn, consumerCfg, handler)
+	simpleConsumer := NewSimpleConsumerSingeWorker(c.logFactory, c.e, c.originConn, consumerCfg, handler,
+		c.lh)
 
 	c.consumers = append(c.consumers, simpleConsumer)
 	c.consumerCounter++

@@ -41,8 +41,9 @@ import (
 
 // jsPullTypeHandlerConsumer is a minimal Worker implementation that simply wraps...
 type jsPullTypeHandlerConsumer struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	pullSubscriber subscriptionService
 
@@ -56,7 +57,7 @@ func (wp *jsPullTypeHandlerConsumer) OnClosed(conn *nats.Conn) error {
 
 	err := wp.pullSubscriber.OnClosed(conn)
 	if err != nil {
-		wp.l.Error("unable to call onClosed callback", err)
+		wp.l.Error("unable to call onClosed callback", wp.lh.ErrorAttr(err))
 
 		return wp.e.ErrorNoWrap(err)
 	}
@@ -106,18 +107,21 @@ func (wp *jsPullTypeHandlerConsumer) Run(ctx context.Context) error {
 
 		err = wp.pullSubscriber.UnSubscribe()
 		if err != nil {
-			wp.l.Error("unable to unSubscribe", err)
+			wp.l.Error("unable to unSubscribe", wp.lh.ErrorAttr(err))
 		}
 	}()
 
 	return nil
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewJsPullTypeHandlerConsumer(logFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	jsNatsConn *nats.Conn,
 	consumerCfg consumerConfigPullType,
 	handler consumerHandler,
+	loggerHelper loggerHelperService,
 ) *jsPullTypeHandlerConsumer {
 	requeueDelays := consumerCfg.GetNakDelayTimings()
 
@@ -125,6 +129,7 @@ func NewJsPullTypeHandlerConsumer(logFactorySvc loggerService,
 		l: logFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 		),
+		lh:                loggerHelper,
 		msgChannel:        nil, // cuz channel-less single-worker worker pool
 		handler:           handler,
 		reQueueDelay:      requeueDelays,
@@ -132,13 +137,14 @@ func NewJsPullTypeHandlerConsumer(logFactorySvc loggerService,
 	}
 
 	pullSubscriber := newJsPullHandlerSubscriptionService(logFactorySvc, errFormatterSvc, jsNatsConn,
-		consumerCfg, workerWrapper.ProcessMsg)
+		consumerCfg, workerWrapper.ProcessMsg, loggerHelper)
 
 	return &jsPullTypeHandlerConsumer{
 		e: errFormatterSvc,
 		l: logFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeSingleWorkerName),
 		),
+		lh:             loggerHelper,
 		pullSubscriber: pullSubscriber,
 		worker:         workerWrapper,
 	}

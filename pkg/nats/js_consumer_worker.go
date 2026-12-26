@@ -44,6 +44,7 @@ import (
 type jsConsumerWorkerWrapper struct {
 	handler           consumerHandler
 	l                 *slog.Logger
+	lh                loggerHelperService
 	msgChannel        <-chan *nats.Msg
 	reQueueDelay      []time.Duration
 	reQueueDelayCount uint64
@@ -84,24 +85,24 @@ func (ww *jsConsumerWorkerWrapper) ProcessMsg(msg *nats.Msg) {
 func (ww *jsConsumerWorkerWrapper) processMsg(ctx context.Context, msg *nats.Msg) {
 	msgMetaData, err := msg.Metadata()
 	if err != nil {
-		ww.l.Error("unable to read metadata", err,
+		ww.l.Error("unable to read metadata", ww.lh.ErrorAttr(err),
 			slog.String(SubjectTag, msg.Subject))
 	}
 
 	decisionDirective, err := ww.handler.Process(ctx, msg)
 	if err != nil {
-		ww.l.Error("process message ended with error", err,
+		ww.l.Error("process message ended with error", ww.lh.ErrorAttr(err),
 			slog.String(natsConsumerDirectiveTag, decisionDirective.String()))
 	}
 
-	switch {
-	case decisionDirective == DirectiveForPass:
+	switch decisionDirective {
+	case DirectiveForPass:
 		arrErr := msg.Ack()
 		if arrErr != nil {
-			ww.l.Error("unable to ACK message", arrErr)
+			ww.l.Error("unable to ACK message", ww.lh.ErrorAttr(arrErr))
 		}
 
-	case decisionDirective == DirectiveForReQueue:
+	case DirectiveForReQueue:
 		var delay time.Duration
 		if msgMetaData.NumDelivered > ww.reQueueDelayCount {
 			delay = ww.reQueueDelay[ww.reQueueDelayCount]
@@ -111,13 +112,13 @@ func (ww *jsConsumerWorkerWrapper) processMsg(ctx context.Context, msg *nats.Msg
 
 		nakErr := msg.NakWithDelay(delay)
 		if nakErr != nil {
-			ww.l.Error("unable to RE-QUEUE message", nakErr)
+			ww.l.Error("unable to RE-QUEUE message", ww.lh.ErrorAttr(nakErr))
 		}
 
-	case decisionDirective == DirectiveForReject:
+	case DirectiveForReject:
 		termErr := msg.Term()
 		if termErr != nil {
-			ww.l.Error("unable to REJECTION-ACK message", err)
+			ww.l.Error("unable to REJECTION-ACK message", ww.lh.ErrorAttr(err))
 		}
 	}
 }

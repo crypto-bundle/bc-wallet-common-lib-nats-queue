@@ -46,6 +46,7 @@ type Connection struct {
 	e                errorFormatterService
 	logFactory       loggerService
 	l                *slog.Logger
+	lh               loggerHelperService
 	originConn       *nats.Conn
 	options          []nats.Option
 	addresses        []string
@@ -116,7 +117,8 @@ func (c *Connection) Close() error {
 }
 
 func (c *Connection) onDisconnect(conn *nats.Conn, err error) {
-	c.l.Error("received on DisconnectErr event - calling OnDisconnect on all consumers/producers", err)
+	c.l.Error("received on DisconnectErr event - calling OnDisconnect on all consumers/producers",
+		c.lh.ErrorAttr(err))
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -124,7 +126,7 @@ func (c *Connection) onDisconnect(conn *nats.Conn, err error) {
 	for i := uint(0); i != c.producersCounter; i++ {
 		producerErr := c.producers[i].OnDisconnect(conn, err)
 		if producerErr != nil {
-			c.l.Error("unable to call onDisconnect on producer", producerErr,
+			c.l.Error("unable to call onDisconnect on producer", c.lh.ErrorAttr(producerErr),
 				slog.Uint64(ProducerIndex, uint64(i)))
 		}
 	}
@@ -132,7 +134,7 @@ func (c *Connection) onDisconnect(conn *nats.Conn, err error) {
 	for i := uint(0); i != c.consumerCounter; i++ {
 		consumerErr := c.consumers[i].OnDisconnect(conn, err)
 		if consumerErr != nil {
-			c.l.Error("unable to call onDisconnect on consumer", consumerErr,
+			c.l.Error("unable to call onDisconnect on consumer", c.lh.ErrorAttr(consumerErr),
 				slog.Uint64(ConsumerIndex, uint64(i)))
 		}
 	}
@@ -147,7 +149,7 @@ func (c *Connection) onClosed(newConn *nats.Conn) {
 	for i := uint(0); i != c.producersCounter; i++ {
 		producerErr := c.producers[i].OnClosed(newConn)
 		if producerErr != nil {
-			c.l.Error("unable to call onClosed on producer", producerErr,
+			c.l.Error("unable to call onClosed on producer", c.lh.ErrorAttr(producerErr),
 				slog.Uint64(ProducerIndex, uint64(i)))
 		}
 	}
@@ -155,7 +157,7 @@ func (c *Connection) onClosed(newConn *nats.Conn) {
 	for i := uint(0); i != c.consumerCounter; i++ {
 		consumerErr := c.consumers[i].OnClosed(newConn)
 		if consumerErr != nil {
-			c.l.Error("unable to call onClosed on consumer", consumerErr,
+			c.l.Error("unable to call onClosed on consumer", c.lh.ErrorAttr(consumerErr),
 				slog.Uint64(ConsumerIndex, uint64(i)))
 		}
 	}
@@ -172,7 +174,7 @@ func (c *Connection) onReconnect(newConn *nats.Conn) {
 	for i := uint(0); i != c.producersCounter; i++ {
 		producerErr := c.producers[i].OnReconnect(newConn)
 		if producerErr != nil {
-			c.l.Error("unable to call onReconnect on producer", producerErr,
+			c.l.Error("unable to call onReconnect on producer", c.lh.ErrorAttr(producerErr),
 				slog.Uint64(ProducerIndex, uint64(i)))
 		}
 	}
@@ -180,16 +182,19 @@ func (c *Connection) onReconnect(newConn *nats.Conn) {
 	for i := uint(0); i != c.consumerCounter; i++ {
 		consumerErr := c.consumers[i].OnReconnect(newConn)
 		if consumerErr != nil {
-			c.l.Error("unable to call onReconnect on consumer", consumerErr,
+			c.l.Error("unable to call onReconnect on consumer", c.lh.ErrorAttr(consumerErr),
 				slog.Uint64(ConsumerIndex, uint64(i)))
 		}
 	}
 }
 
 // NewConnection nats originConn instance...
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewConnection(cfg configParams,
 	logFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
+	loggerHelper loggerHelperService,
 ) *Connection {
 	options := make([]nats.Option, 0)
 	if cfg.IsRetryOnConnectionFailed() {
@@ -206,6 +211,7 @@ func NewConnection(cfg configParams,
 		l: logFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeConnectionName),
 		),
+		lh:         loggerHelper,
 		e:          errFormatterSvc,
 		originConn: nil, // will be settled @ Connect receiver-function call
 		options:    options,

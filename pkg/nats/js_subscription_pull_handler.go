@@ -48,6 +48,7 @@ type jsPullHandlerSubscription struct {
 	natsSubs               *nats.Subscription
 	ticker                 *time.Ticker
 	l                      *slog.Logger
+	lh                     loggerHelperService
 	natsConn               *nats.Conn
 	subjectName            string
 	durableName            string
@@ -161,7 +162,7 @@ func (s *jsPullHandlerSubscription) run(ctx context.Context) {
 				continue
 			}
 
-			s.l.Error("unable fetch data", fetchErr)
+			s.l.Error("unable fetch data", s.lh.ErrorAttr(fetchErr))
 
 		case <-ctx.Done():
 			s.l.Info("received close message")
@@ -187,7 +188,7 @@ func (s *jsPullHandlerSubscription) tryResubscribe() error {
 	for i := range s.autoReSubscribeCount {
 		subs, subsErr := s.jsNatsCtx.PullSubscribe(s.subjectName, s.durableName, s.subscribeNatsOptions...)
 		if subsErr != nil {
-			s.l.Error("unable to re-subscribe", subsErr,
+			s.l.Error("unable to re-subscribe", s.lh.ErrorAttr(subsErr),
 				slog.Int(ResubscribeTag, i))
 
 			err = subsErr
@@ -217,6 +218,7 @@ func newJsPullHandlerSubscriptionService(loggerFactorySvc loggerService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfigPullType,
 	handler func(msg *nats.Msg),
+	loggerHelper loggerHelperService,
 ) *jsPullHandlerSubscription {
 	subOptions := []nats.SubOpt{
 		nats.AckWait(consumerCfg.GetAckWaitTiming()),
@@ -237,7 +239,8 @@ func newJsPullHandlerSubscriptionService(loggerFactorySvc loggerService,
 			slog.String(natsSubscriptionType, SubscriptionTypePullName),
 			slog.String(natsSubscriptionHandlerType, SubscriptionHandlerTypeCallbackName),
 		),
-		e: errFormatterSvc,
+		lh: loggerHelper,
+		e:  errFormatterSvc,
 
 		natsConn:  natsConn,
 		jsNatsCtx: nil, // it will be set @ init stage

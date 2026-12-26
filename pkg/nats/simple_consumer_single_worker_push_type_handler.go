@@ -41,8 +41,9 @@ import (
 
 // simpleConsumerSingeWorker is a minimal Worker implementation that simply wraps...
 type simpleConsumerSingeWorker struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	subscriptionSvc subscriptionService
 	worker          *consumerWorkerWrapper
@@ -73,7 +74,7 @@ func (wp *simpleConsumerSingeWorker) OnClosed(conn *nats.Conn) error {
 
 	err := wp.subscriptionSvc.OnClosed(conn)
 	if err != nil {
-		wp.l.Error("unable to call onClosed callback", err)
+		wp.l.Error("unable to call onClosed callback", wp.lh.ErrorAttr(err))
 
 		return wp.e.ErrorNoWrap(err)
 	}
@@ -103,27 +104,32 @@ func (wp *simpleConsumerSingeWorker) Run(ctx context.Context) error {
 	return nil
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewSimpleConsumerSingeWorker(loggerFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfigQueueGroup,
 	handler consumerHandler,
+	loggerHelper loggerHelperService,
 ) *simpleConsumerSingeWorker {
 	workerWrapper := &consumerWorkerWrapper{
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 		),
+		lh:         loggerHelper,
 		msgChannel: nil, // cuz channel-less single-worker worker pool
 		handler:    handler,
 	}
 
 	subscriptionSvc := newSimplePushSubscriptionService(loggerFactorySvc, errFormatterSvc, natsConn,
-		consumerCfg, workerWrapper.ProcessMsg)
+		consumerCfg, workerWrapper.ProcessMsg, loggerHelper)
 
 	worker := &simpleConsumerSingeWorker{
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeSingleWorkerName),
 		),
+		lh:              loggerHelper,
 		e:               errFormatterSvc,
 		subscriptionSvc: subscriptionSvc,
 		worker:          workerWrapper,

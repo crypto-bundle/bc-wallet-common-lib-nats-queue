@@ -132,6 +132,10 @@ type loggerService interface {
 	NewSlogLoggerEntryWithFields(fields ...slog.Attr) *slog.Logger
 }
 
+type loggerHelperService interface {
+	ErrorAttr(err error) slog.Attr
+}
+
 type producerService interface {
 	Healthcheck(ctx context.Context) bool
 	OnDisconnect(conn *nats.Conn, err error) error
