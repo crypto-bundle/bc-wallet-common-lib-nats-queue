@@ -41,8 +41,9 @@ import (
 
 // simpleConsumerWorkerPool is a minimal Worker implementation that simply wraps...
 type simpleConsumerWorkerPool struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	handler         consumerHandler
 	subscriptionSrv subscriptionService
@@ -57,7 +58,7 @@ func (wp *simpleConsumerWorkerPool) OnClosed(conn *nats.Conn) error {
 	for index := range wp.workers {
 		loopErr := wp.workers[index].OnClosed(conn)
 		if loopErr != nil {
-			wp.l.Error("unable to call onClosed in simple producer pool unit", loopErr)
+			wp.l.Error("unable to call onClosed in simple producer pool unit", wp.lh.ErrorAttr(loopErr))
 
 			err = loopErr
 		}
@@ -115,7 +116,7 @@ func (wp *simpleConsumerWorkerPool) Run(ctx context.Context) error {
 
 	err := wp.subscriptionSrv.Subscribe(ctx)
 	if err != nil {
-		wp.l.Error("unable to subscribe", err)
+		wp.l.Error("unable to subscribe", wp.lh.ErrorAttr(err))
 	}
 
 	go func() {
@@ -124,7 +125,7 @@ func (wp *simpleConsumerWorkerPool) Run(ctx context.Context) error {
 		err = wp.subscriptionSrv.UnSubscribe()
 		if err != nil {
 			if err != nil {
-				wp.l.Error("error: unable to unSubscribe", err)
+				wp.l.Error("error: unable to unSubscribe", wp.lh.ErrorAttr(err))
 			}
 		}
 
@@ -134,21 +135,25 @@ func (wp *simpleConsumerWorkerPool) Run(ctx context.Context) error {
 	return nil
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewSimpleConsumerWorkersPool(logFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfigQueueGroup,
 	handler consumerHandler,
+	loggerHelper loggerHelperService,
 ) *simpleConsumerWorkerPool {
 	msgChannel := make(chan *nats.Msg, consumerCfg.GetWorkersCount())
 
 	subscriptionSvc := newSimplePushQueueGroupSubscriptionService(logFactorySvc, errFormatterSvc, natsConn,
-		consumerCfg, msgChannel)
+		consumerCfg, msgChannel, loggerHelper)
 
 	workersPool := &simpleConsumerWorkerPool{
 		l: logFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerPoolName),
 		),
+		lh:              loggerHelper,
 		e:               errFormatterSvc,
 		handler:         handler,
 		workers:         nil,
@@ -163,6 +168,7 @@ func NewSimpleConsumerWorkersPool(logFactorySvc loggerService,
 				slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 				slog.Int(workerUnitNumberTag, int(index)),
 			),
+			lh:         loggerHelper,
 			msgChannel: msgChannel,
 			handler:    workersPool.handler,
 		}

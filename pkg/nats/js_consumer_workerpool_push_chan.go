@@ -41,8 +41,9 @@ import (
 
 // jsPushTypeChannelConsumerWorkerPool is a minimal Worker implementation that simply wraps...
 type jsPushTypeChannelConsumerWorkerPool struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	handler         consumerHandler
 	subscriptionSvc subscriptionService
@@ -58,7 +59,7 @@ func (wp *jsPushTypeChannelConsumerWorkerPool) OnClosed(conn *nats.Conn) error {
 	for index := range wp.workers {
 		loopErr := wp.workers[index].OnClosed(conn)
 		if loopErr != nil {
-			wp.l.Error("unable to call onClosed in consumer worker pool unit", loopErr)
+			wp.l.Error("unable to call onClosed in consumer worker pool unit", wp.lh.ErrorAttr(loopErr))
 		}
 
 		wp.workers[index] = nil
@@ -66,7 +67,7 @@ func (wp *jsPushTypeChannelConsumerWorkerPool) OnClosed(conn *nats.Conn) error {
 
 	err = wp.subscriptionSvc.OnClosed(conn)
 	if err != nil {
-		wp.l.Error("unable to call onClosed in subscription service", err)
+		wp.l.Error("unable to call onClosed in subscription service", wp.lh.ErrorAttr(err))
 	}
 
 	close(wp.msgChannel)
@@ -122,7 +123,7 @@ func (wp *jsPushTypeChannelConsumerWorkerPool) Run(ctx context.Context) error {
 
 		err = wp.subscriptionSvc.UnSubscribe()
 		if err != nil {
-			wp.l.Error("unable to unSubscribe", err)
+			wp.l.Error("unable to unSubscribe", wp.lh.ErrorAttr(err))
 		}
 
 		wp.l.Info("successfully unSubscribed")
@@ -131,22 +132,26 @@ func (wp *jsPushTypeChannelConsumerWorkerPool) Run(ctx context.Context) error {
 	return nil
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewJsPushTypeChannelConsumerWorkersPool(loggerFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfig,
 	handler consumerHandler,
+	loggerHelper loggerHelperService,
 ) *jsPushTypeChannelConsumerWorkerPool {
 	msgChannel := make(chan *nats.Msg, consumerCfg.GetWorkersCount())
 
 	subscriptionSrv := newJsPushSubscriptionService(loggerFactorySvc, errFormatterSvc,
-		natsConn, consumerCfg, msgChannel)
+		natsConn, consumerCfg, msgChannel, loggerHelper)
 
 	workersPool := &jsPushTypeChannelConsumerWorkerPool{
 		e: errFormatterSvc,
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerPoolName),
 		),
+		lh:              loggerHelper,
 		handler:         handler,
 		subscriptionSvc: subscriptionSrv,
 		msgChannel:      msgChannel,
@@ -163,6 +168,7 @@ func NewJsPushTypeChannelConsumerWorkersPool(loggerFactorySvc loggerService,
 				slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 				slog.Int(workerUnitNumberTag, int(index)),
 			),
+			lh:                loggerHelper,
 			reQueueDelay:      requeueDelays,
 			reQueueDelayCount: uint64(len(requeueDelays) - 1),
 		}

@@ -43,16 +43,19 @@ type jsPushTypeQueueGroupChannelConsumerWorkerPool struct {
 	*jsPushTypeChannelConsumerWorkerPool
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewJsPushTypeChannelGroupConsumerWorkersPool(loggerFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfigQueueGroup,
 	handler consumerHandler,
+	loggerHelper loggerHelperService,
 ) *jsPushTypeQueueGroupChannelConsumerWorkerPool {
 	msgChannel := make(chan *nats.Msg, consumerCfg.GetWorkersCount())
 
 	subscriptionSrv := newJsPushQueueGroupChanSubscriptionService(loggerFactorySvc, errFormatterSvc,
-		natsConn, consumerCfg, msgChannel)
+		natsConn, consumerCfg, msgChannel, loggerHelper)
 
 	workersPool := &jsPushTypeChannelConsumerWorkerPool{
 		handler: handler,
@@ -61,6 +64,7 @@ func NewJsPushTypeChannelGroupConsumerWorkersPool(loggerFactorySvc loggerService
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerPoolName),
 		),
+		lh:              loggerHelper,
 		workers:         nil,
 		subscriptionSvc: subscriptionSrv,
 		msgChannel:      msgChannel,
@@ -76,6 +80,7 @@ func NewJsPushTypeChannelGroupConsumerWorkersPool(loggerFactorySvc loggerService
 				slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 				slog.Int(workerUnitNumberTag, int(index)),
 			),
+			lh:                loggerHelper,
 			reQueueDelay:      requeueDelays,
 			reQueueDelayCount: uint64(len(requeueDelays) - 1),
 		}

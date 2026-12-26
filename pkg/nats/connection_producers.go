@@ -42,7 +42,7 @@ func (c *Connection) NewJsProducerSingleWorker(
 	defer c.mu.Unlock()
 
 	producer := NewJsProducerSingleWorkerService(c.logFactory, c.e, c.originConn,
-		streamName, subjects)
+		streamName, subjects, c.lh)
 
 	c.producers = append(c.producers, producer)
 	c.producersCounter++
@@ -63,13 +63,13 @@ func (c *Connection) NewJsProducerWorkersPool(workersCount uint32,
 	for i := range workersCount {
 		ww := newJsProducerWorker(c.logFactory, c.e, i,
 			msgChannel, streamName,
-			subjects)
+			subjects, c.lh)
 
 		workers[i] = ww
 	}
 
 	producer := NewJsProducerWorkersPool(c.logFactory, c.e, c.originConn,
-		msgChannel, workers)
+		msgChannel, workers, c.lh)
 
 	c.producers = append(c.producers, producer)
 	c.producersCounter++
@@ -90,13 +90,13 @@ func (c *Connection) NewSimpleProducerWorkersPool(
 	for i := range workersCount {
 		ww := newProducerWorker(c.logFactory, c.e, i,
 			msgChannel, subjectName,
-			c.originConn)
+			c.originConn, c.lh)
 
 		workers[i] = ww
 	}
 
 	producer := NewSimpleProducerWorkersPool(c.logFactory, c.e, c.originConn, msgChannel,
-		workers)
+		workers, c.lh)
 
 	c.producers = append(c.producers, producer)
 	c.producersCounter++

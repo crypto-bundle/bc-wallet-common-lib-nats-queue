@@ -44,6 +44,7 @@ type jsPushQueueGroupChanSubscription struct {
 	e                      errorFormatterService
 	jsNatsCtx              nats.JetStreamContext
 	l                      *slog.Logger
+	lh                     loggerHelperService
 	natsSubs               *nats.Subscription
 	natsConn               *nats.Conn
 	msgChannel             chan *nats.Msg
@@ -167,7 +168,7 @@ func (s *jsPushQueueGroupChanSubscription) tryResubscribe() error {
 		subs, subsErr := s.jsNatsCtx.ChanQueueSubscribe(s.subjectName, s.queueGroupName,
 			s.msgChannel, s.subscribeNatsOptions...)
 		if subsErr != nil {
-			s.l.Error("unable to re-subscribe", subsErr,
+			s.l.Error("unable to re-subscribe", s.lh.ErrorAttr(subsErr),
 				slog.Int(ResubscribeTag, i))
 
 			err = subsErr
@@ -196,6 +197,7 @@ func newJsPushQueueGroupChanSubscriptionService(logFactorySvc loggerService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfigQueueGroup,
 	msgChannel chan *nats.Msg,
+	loggerHelper loggerHelperService,
 ) *jsPushQueueGroupChanSubscription {
 	subOptions := []nats.SubOpt{
 		nats.AckWait(consumerCfg.GetAckWaitTiming()),
@@ -222,6 +224,7 @@ func newJsPushQueueGroupChanSubscriptionService(logFactorySvc loggerService,
 		subscribeNatsOptions:   subOptions,
 
 		msgChannel: msgChannel,
+		lh:         loggerHelper,
 		l: logFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsQueueEngineTag, QueueEngineJetStreamName),
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeSubscriptionName),

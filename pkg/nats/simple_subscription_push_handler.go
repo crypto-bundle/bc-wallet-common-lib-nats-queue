@@ -41,8 +41,9 @@ import (
 )
 
 type simplePushChanSubscription struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	natsSubs *nats.Subscription
 	natsConn *nats.Conn
@@ -130,7 +131,7 @@ func (s *simplePushChanSubscription) tryResubscribe() error {
 	for i := range s.autoReSubscribeCount {
 		subs, subsErr := s.natsConn.Subscribe(s.subjectName, s.handler)
 		if subsErr != nil {
-			s.l.Error("unable to re-subscribe", subsErr,
+			s.l.Error("unable to re-subscribe", s.lh.ErrorAttr(subsErr),
 				slog.Int(ResubscribeTag, i))
 
 			err = subsErr
@@ -159,6 +160,7 @@ func newSimplePushSubscriptionService(logFactorySvc loggerService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfig,
 	handler func(msg *nats.Msg),
+	loggerHelper loggerHelperService,
 ) *simplePushChanSubscription {
 	return &simplePushChanSubscription{
 		natsConn: natsConn,
@@ -172,6 +174,7 @@ func newSimplePushSubscriptionService(logFactorySvc loggerService,
 
 		handler: handler,
 
+		lh: loggerHelper,
 		l: logFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsQueueEngineTag, QueueEngineCoreName),
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeSubscriptionName),

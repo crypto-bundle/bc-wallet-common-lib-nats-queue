@@ -41,8 +41,9 @@ import (
 
 // jsPushTypeQueueGroupConsumer is a minimal Worker implementation that simply wraps...
 type jsConsumerPushQueueGroupSingeWorker struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	subscriptionSvc subscriptionService
 
@@ -74,7 +75,7 @@ func (wp *jsConsumerPushQueueGroupSingeWorker) OnClosed(conn *nats.Conn) error {
 
 	err := wp.subscriptionSvc.OnClosed(conn)
 	if err != nil {
-		wp.l.Error("unable to call onClosed callback", err)
+		wp.l.Error("unable to call onClosed callback", wp.lh.ErrorAttr(err))
 
 		return wp.e.ErrorNoWrap(err)
 	}
@@ -106,18 +107,21 @@ func (wp *jsConsumerPushQueueGroupSingeWorker) Run(ctx context.Context) error {
 
 		err = wp.subscriptionSvc.UnSubscribe()
 		if err != nil {
-			wp.l.Error("unable to unSubscribe", err)
+			wp.l.Error("unable to unSubscribe", wp.lh.ErrorAttr(err))
 		}
 	}()
 
 	return nil
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewJsConsumerPushQueueGroupSingeWorker(loggerFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfigQueueGroup,
 	handler consumerHandler,
+	loggerHelper loggerHelperService,
 ) *jsConsumerPushQueueGroupSingeWorker {
 	requeueDelays := consumerCfg.GetNakDelayTimings()
 
@@ -126,6 +130,7 @@ func NewJsConsumerPushQueueGroupSingeWorker(loggerFactorySvc loggerService,
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 		),
+		lh:                loggerHelper,
 		handler:           handler,
 		reQueueDelay:      requeueDelays,
 		reQueueDelayCount: uint64(len(requeueDelays) - 1),
@@ -133,13 +138,14 @@ func NewJsConsumerPushQueueGroupSingeWorker(loggerFactorySvc loggerService,
 
 	subscriptionSvc := newJsPushQueueGroupHandlerSubscription(loggerFactorySvc, errFormatterSvc,
 		natsConn, consumerCfg,
-		workerWrapper.ProcessMsg)
+		workerWrapper.ProcessMsg, loggerHelper)
 
 	worker := &jsConsumerPushQueueGroupSingeWorker{
 		e: errFormatterSvc,
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeSingleWorkerName),
 		),
+		lh:              loggerHelper,
 		subscriptionSvc: subscriptionSvc,
 		worker:          workerWrapper,
 	}

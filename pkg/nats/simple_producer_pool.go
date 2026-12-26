@@ -42,8 +42,9 @@ import (
 
 // simpleProducerWorkerPool is a minimal Worker implementation that simply wraps...
 type simpleProducerWorkerPool struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	msgChannel chan *nats.Msg
 
@@ -61,7 +62,7 @@ func (wp *simpleProducerWorkerPool) OnClosed(conn *nats.Conn) error {
 		loopErr := wp.workers[index].OnClosed(conn)
 		if loopErr != nil {
 			wp.l.Error("unable to call onClosed callback in consumer worker pool unit",
-				loopErr)
+				wp.lh.ErrorAttr(loopErr))
 
 			err = loopErr
 		}
@@ -121,17 +122,21 @@ func (wp *simpleProducerWorkerPool) ProduceSync(ctx context.Context, msg *nats.M
 	return wp.workers[n%wp.workersCount].PublishMsg(msg)
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewSimpleProducerWorkersPool(loggerFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	natsProducerConn *nats.Conn,
 	msgChannel chan *nats.Msg,
 	workers []*producerWorkerWrapper,
+	loggerHelper loggerHelperService,
 ) *simpleProducerWorkerPool {
 	workersPool := &simpleProducerWorkerPool{
 		l: loggerFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerPoolName),
 		),
-		e: errFormatterSvc,
+		lh: loggerHelper,
+		e:  errFormatterSvc,
 
 		msgChannel:       msgChannel,
 		natsProducerConn: natsProducerConn,

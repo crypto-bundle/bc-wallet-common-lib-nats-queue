@@ -41,8 +41,9 @@ import (
 
 // jsPullTypeChannelConsumerWorkerPool is a minimal Worker implementation that simply wraps...
 type jsPullTypeChannelConsumerWorkerPool struct {
-	l *slog.Logger
-	e errorFormatterService
+	l  *slog.Logger
+	lh loggerHelperService
+	e  errorFormatterService
 
 	msgChannel chan *nats.Msg
 
@@ -60,7 +61,7 @@ func (wp *jsPullTypeChannelConsumerWorkerPool) OnClosed(conn *nats.Conn) error {
 		loopErr := wp.workers[index].OnClosed(conn)
 		if loopErr != nil {
 			wp.l.Error("unable to call onClosed callback in consumer worker pool unit",
-				loopErr)
+				wp.lh.ErrorAttr(loopErr))
 		}
 
 		wp.workers[index] = nil
@@ -74,7 +75,7 @@ func (wp *jsPullTypeChannelConsumerWorkerPool) OnClosed(conn *nats.Conn) error {
 
 	err = wp.pullSubscriber.OnClosed(conn)
 	if err != nil {
-		wp.l.Error("unable to call onClosed callback in subscriber service", err)
+		wp.l.Error("unable to call onClosed callback in subscriber service", wp.lh.ErrorAttr(err))
 
 		return wp.e.ErrorNoWrap(err)
 	}
@@ -130,29 +131,33 @@ func (wp *jsPullTypeChannelConsumerWorkerPool) Run(ctx context.Context) error {
 
 		err = wp.pullSubscriber.UnSubscribe()
 		if err != nil {
-			wp.l.Error("unable to unSubscribe", err)
+			wp.l.Error("unable to unSubscribe", wp.lh.ErrorAttr(err))
 		}
 	}()
 
 	return nil
 }
 
+// The loggerHelperService is a required dependency and must not be nil:
+// it is stored directly and used for error attribute formatting during logging.
 func NewJsPullTypeConsumerWorkersPool(logFactorySvc loggerService,
 	errFormatterSvc errorFormatterService,
 	natsConn *nats.Conn,
 	consumerCfg consumerConfigPullType,
 	handler consumerHandler,
+	loggerHelper loggerHelperService,
 ) *jsPullTypeChannelConsumerWorkerPool {
 	msgChannel := make(chan *nats.Msg, consumerCfg.GetWorkersCount())
 
 	pullSubscriber := newJsPullChanSubscriptionService(logFactorySvc, errFormatterSvc,
-		natsConn, consumerCfg, msgChannel)
+		natsConn, consumerCfg, msgChannel, loggerHelper)
 
 	workersPool := &jsPullTypeChannelConsumerWorkerPool{
 		e: errFormatterSvc,
 		l: logFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerPoolName),
 		),
+		lh:             loggerHelper,
 		handler:        handler,
 		msgChannel:     msgChannel,
 		subjectName:    consumerCfg.GetSubjectName(),
@@ -170,6 +175,7 @@ func NewJsPullTypeConsumerWorkersPool(logFactorySvc loggerService,
 				slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 				slog.Int(workerUnitNumberTag, int(index)),
 			),
+			lh:                loggerHelper,
 			reQueueDelay:      requeueDelays,
 			reQueueDelayCount: uint64(len(requeueDelays) - 1),
 		}

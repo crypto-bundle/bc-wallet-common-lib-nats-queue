@@ -46,6 +46,7 @@ type jsProducerWorkerWrapper struct {
 	e                errorFormatterService
 	natsProducerConn nats.JetStreamContext
 	l                *slog.Logger
+	lh               loggerHelperService
 	msgChannel       <-chan *nats.Msg
 	streamName       string
 	subjects         []string
@@ -70,7 +71,7 @@ func (ww *jsProducerWorkerWrapper) Run(ctx context.Context) {
 		case v := <-ww.msgChannel:
 			err := ww.publishMsg(v)
 			if err != nil {
-				ww.l.Error("unable to send message to broker service", err)
+				ww.l.Error("unable to send message to broker service", ww.lh.ErrorAttr(err))
 			}
 
 		case <-ctx.Done():
@@ -92,7 +93,7 @@ func (ww *jsProducerWorkerWrapper) publishMsg(v *nats.Msg) error {
 	}
 
 	if pubAck == nil {
-		ww.l.Error("received nil pubAck", ErrNilPubAck)
+		ww.l.Error("received nil pubAck", ww.lh.ErrorAttr(ErrNilPubAck))
 
 		return ErrNilPubAck
 	}
@@ -106,11 +107,13 @@ func newJsProducerWorker(logFactorySvc loggerService,
 	msgChannel chan *nats.Msg,
 	streamName string,
 	subjects []string,
+	loggerHelper loggerHelperService,
 ) *jsProducerWorkerWrapper {
 	return &jsProducerWorkerWrapper{
 		l: logFactorySvc.NewSlogLoggerEntryWithFields(
 			slog.String(natsFunctionalUnitTag, QueueProcessingUnitTypeWorkerName),
 		),
+		lh:               loggerHelper,
 		e:                errFmtSvc,
 		msgChannel:       msgChannel,
 		streamName:       streamName,

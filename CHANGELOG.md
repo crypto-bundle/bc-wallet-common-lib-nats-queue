@@ -1,5 +1,17 @@
 # Change Log
 
+## [Unreleased]
+### Added
+* Logger helper service integration: local `loggerHelperService` interface in `pkg/nats` with `ErrorAttr` capability.
+  All service-components store the helper and use it for structured error attributes in log records
+  instead of passing raw `error` values as positional slog arguments.
+### Changed
+* **Breaking change**: all exported constructors receive a `loggerHelper loggerHelperService` dependency
+  as the last parameter: `NewConnection`, `NewSimpleConsumerSingeWorker`, `NewSimpleConsumerWorkersPool`,
+  `NewJsConsumerPushQueueGroupSingeWorker`, `NewJsPullTypeHandlerConsumer`, `NewJsPullTypeConsumerWorkersPool`,
+  `NewJsPushTypeChannelConsumerWorkersPool`, `NewJsPushTypeChannelGroupConsumerWorkersPool`,
+  `NewJsProducerSingleWorkerService`, `NewJsProducerWorkersPool`, `NewSimpleProducerWorkersPool`.
+
 ## [v0.1.14] - 04.03.2025
 ### Changed
 * Added support last lib-tinyerrors/lib-errors version

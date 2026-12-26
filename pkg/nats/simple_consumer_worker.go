@@ -41,7 +41,8 @@ import (
 
 // consumerWorkerWrapper ...
 type consumerWorkerWrapper struct {
-	l *slog.Logger
+	l  *slog.Logger
+	lh loggerHelperService
 
 	msgChannel <-chan *nats.Msg
 
@@ -83,27 +84,27 @@ func (ww *consumerWorkerWrapper) ProcessMsg(msg *nats.Msg) {
 func (ww *consumerWorkerWrapper) processMsg(ctx context.Context, msg *nats.Msg) {
 	decisionDirective, err := ww.handler.Process(ctx, msg)
 	if err != nil {
-		ww.l.Error("process message ended with error", err,
+		ww.l.Error("process message ended with error", ww.lh.ErrorAttr(err),
 			slog.String(natsConsumerDirectiveTag, decisionDirective.String()))
 	}
 
-	switch {
-	case decisionDirective == DirectiveForPass:
+	switch decisionDirective {
+	case DirectiveForPass:
 		arrErr := msg.Ack()
 		if arrErr != nil {
-			ww.l.Error("unable to ACK message", arrErr)
+			ww.l.Error("unable to ACK message", ww.lh.ErrorAttr(arrErr))
 		}
 
-	case decisionDirective == DirectiveForReQueue:
+	case DirectiveForReQueue:
 		nakErr := msg.Nak()
 		if nakErr != nil {
-			ww.l.Error("unable to RE-QUEUE message", nakErr)
+			ww.l.Error("unable to RE-QUEUE message", ww.lh.ErrorAttr(nakErr))
 		}
 
-	case decisionDirective == DirectiveForReject:
+	case DirectiveForReject:
 		termErr := msg.Term()
 		if termErr != nil {
-			ww.l.Error("unable to REJECTION-ACK message", err)
+			ww.l.Error("unable to REJECTION-ACK message", ww.lh.ErrorAttr(err))
 		}
 	}
 }
