@@ -12,6 +12,10 @@
   `NewJsPushTypeChannelConsumerWorkersPool`, `NewJsPushTypeChannelGroupConsumerWorkersPool`,
   `NewJsProducerSingleWorkerService`, `NewJsProducerWorkersPool`, `NewSimpleProducerWorkersPool`.
 
+## [v0.1.15] - 27.12.2026
+### Changed
+* Added support of Go 1.27.5
+
 ## [v0.1.14] - 04.03.2025
 ### Changed
 * Added support last lib-tinyerrors/lib-errors version
